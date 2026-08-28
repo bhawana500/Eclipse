@@ -1,4 +1,7 @@
 import { create } from "zustand";
+
+import { persist } from "zustand/middleware";
+
 import { User } from "@/types/auth";
 
 interface AuthState {
@@ -14,6 +17,8 @@ interface AuthState {
         refreshToken: string
     ) => void;
 
+    setAccessToken: (accessToken: string) => void;
+
     setAuth: (
         user: User,
         accessToken: string,
@@ -23,36 +28,54 @@ interface AuthState {
     clearAuth: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
-    user: null,
-    accessToken: null,
-    refreshToken: null,
-    isAuthenticated: false,
+export const useAuthStore = create<AuthState>()(
+    // persist is what connects your Zustand store to browser storage automatically.
+  persist(
+    (set) =>  ({
+        user: null,
+        accessToken: null,
+        refreshToken: null,
+        isAuthenticated: false,
 
-    setUser: (user) => 
-        set({
-            user,
-            isAuthenticated: !!user,
-        }),
+        setUser: (user) => 
+            set({
+                user,
+                isAuthenticated: !!user,
+            }),
 
-    setTokens: (accessToken, refreshToken) =>
-        set({
-            accessToken,
-            refreshToken,
-        }),
+        setTokens: (accessToken, refreshToken) =>
+            set({
+                accessToken,
+                refreshToken,
+            }),
 
-    setAuth: (user, accessToken, refreshToken) => set({
-        user,
-        accessToken,
-        refreshToken,
-        isAuthenticated: true,
+        setAccessToken: (accessToken) =>
+            set({
+                accessToken,
+            }),
+
+        setAuth: (user, accessToken, refreshToken) => 
+            set({
+                user,
+                accessToken,
+                refreshToken,
+                isAuthenticated: true,
+            }),
+
+        clearAuth: () => 
+            set({
+                user: null,
+                accessToken: null,
+                refreshToken: null,
+                isAuthenticated: false,
+            }),
     }),
-
-    clearAuth: () => 
-        set({
-            user: null,
-            accessToken: null,
-            refreshToken: null,
-            isAuthenticated: false,
+    {     //name of the storage at browser
+        name: "eclipse-auth",
+        // from store save only refreshToken
+        partialize: (state) => ({
+            refreshToken: state.refreshToken,
         }),
-}));
+    }
+  )
+);
