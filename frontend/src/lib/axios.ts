@@ -4,8 +4,11 @@ import axios, {
 } from "axios";
 
 import { useAuthStore } from "@/store/auth.store";
-import authService from "@/services/auth.service";
-import { responseCookiesToRequestCookies } from "next/dist/server/web/spec-extension/adapters/request-cookies";
+
+type RetryableRequestConfig = InternalAxiosRequestConfig & {_retry?: boolean};
+
+let isRefreshing = false;
+let refreshSubscribers: Array<(token: string)=>void> = [];
 
 const axiosInstance = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_BASE_URL,
@@ -13,6 +16,18 @@ const axiosInstance = axios.create({
     "Content-Type": "application/json",
   },
 });
+
+const subscribeToTokenRefresh = (callback:(token: string) => void) => {
+  refreshSubscribers.push(callback);
+};
+
+const notifyTokenRefreshed = (token: string) => {
+  refreshSubscribers.forEach(
+    (callback) => callback(token)
+  );
+
+  refreshSubscribers=[];
+}
 
 axiosInstance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
@@ -27,22 +42,6 @@ axiosInstance.interceptors.request.use(
     return config;
   }
 );
-
-let isRefreshing = false;
-
-let refreshSubscribers: Array<(token: string)=>void> = [];
-
-const subscribeToTokenRefresh = (callback:(token: string) => void) => {
-  refreshSubscribers.push(callback);
-};
-
-const notifyTokenRefreshed = (token: string) => {
-  refreshSubscribers.forEach(
-    (callback) => callback(token)
-  );
-
-  refreshSubscribers=[];
-}
 
 axiosInstance.interceptors.response.use(
   (response) => response,
@@ -64,14 +63,14 @@ axiosInstance.interceptors.response.use(
     }
 
     if (isRefreshing) {
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
         subscribeToTokenRefresh(
           (token) => {
             originalRequest.headers.Authorization = `Bearer ${token}`;
 
             resolve( axiosInstance(originalRequest) );
-          }
-        );
+          });
+        void reject;
       });
     }
 
@@ -79,6 +78,7 @@ axiosInstance.interceptors.response.use(
     isRefreshing = true;
 
     try {
+      const { default: authService } = await import("@/services/auth.service")
       const response = await authService.refresh(refreshToken);
       const newAccessToken = response.access;
       useAuthStore.getState().setAccessToken(newAccessToken);
@@ -89,8 +89,8 @@ axiosInstance.interceptors.response.use(
 
     } catch (refreshError) {
 
-      useAuthStore.getState().clearAuth();
       refreshSubscribers = [];
+      useAuthStore.getState().clearAuth();
 
       return Promise.reject(refreshError);
 
