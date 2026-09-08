@@ -6,9 +6,14 @@ import axios, {
 import { useAuthStore } from "@/store/auth.store";
 
 type RetryableRequestConfig = InternalAxiosRequestConfig & {_retry?: boolean};
+type RefreshSubscriber = {
+  resolve: (token: string) => void;
+  reject: (error: unknown) => void;
+};
 
 let isRefreshing = false;
-let refreshSubscribers: Array<(token: string)=>void> = [];
+
+let refreshSubscribers: RefreshSubscriber[] = [];
 
 const axiosInstance = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_BASE_URL,
@@ -17,13 +22,32 @@ const axiosInstance = axios.create({
   },
 });
 
-const subscribeToTokenRefresh = (callback:(token: string) => void) => {
-  refreshSubscribers.push(callback);
+const subscribeToTokenRefresh = (
+  resolve: (token: string) => void,
+  reject: (error: unknown) => void
+) => {
+  refreshSubscribers.push({resolve, reject});
 };
 
 const notifyTokenRefreshed = (token: string) => {
   refreshSubscribers.forEach(
-    (callback) => callback(token)
+    // {resolve} is destructuring means tae resolve property and give it to me as name of var called resolve its exaclyt this const resolve = subscriber.resolve;
+    // means take resolve data and create varibale as well
+    ({resolve}) => {
+      resolve(token)
+    }
+  );
+
+  refreshSubscribers=[];
+}
+
+const notifyTokenFailed = (error: unknown) => {
+  refreshSubscribers.forEach(
+    // {resolve} is destructuring means tae resolve property and give it to me as name of var called resolve its exaclyt this const resolve = subscriber.resolve;
+    // means take resolve data and create varibale as well
+    ({reject}) => {
+      reject(error);
+    }
   );
 
   refreshSubscribers=[];
@@ -49,6 +73,7 @@ axiosInstance.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = 
       error.config as (InternalAxiosRequestConfig & { _retry?: boolean}) | undefined;
+      // error.config- It contains the configuration of the request that failed.
 
     if ( !originalRequest || error.response?.status !== 401  || originalRequest._retry){
       return Promise.reject(error);
@@ -62,19 +87,17 @@ axiosInstance.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    if (isRefreshing) {
-      return new Promise((resolve, reject) => {
-        subscribeToTokenRefresh(
-          (token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
+    originalRequest._retry = true;
 
-            resolve( axiosInstance(originalRequest) );
-          });
-        void reject;
+    if (isRefreshing) {
+      return new Promise<string>((resolve, reject) => {
+        subscribeToTokenRefresh(resolve, reject);
+      }).then((token) => {
+        originalRequest.headers.Authorization = `Bearer ${token}`;
+        return axiosInstance(originalRequest);
       });
     }
 
-    originalRequest._retry = true;
     isRefreshing = true;
 
     try {
@@ -89,7 +112,7 @@ axiosInstance.interceptors.response.use(
 
     } catch (refreshError) {
 
-      refreshSubscribers = [];
+      notifyTokenFailed(refreshError)
       useAuthStore.getState().clearAuth();
 
       return Promise.reject(refreshError);
