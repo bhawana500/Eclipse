@@ -177,13 +177,20 @@ class ForgotPasswordAPIView(APIView):
             reset_url=reset_url,
         )
 
+        response_data = {
+            "message": (
+                "Password reset link sent to your email."
+            ),
+        }
+
+        # Only show the link while developing. In production the link must
+        # go to the inbox only, otherwise anyone who knows an email address
+        # could reset that account's password.
+        if settings.DEBUG:
+            response_data["reset_url"] = reset_url
+
         return Response(
-            {
-                "message": (
-                    "Password reset link generated successfully."
-                ),
-                "reset_url": reset_url,
-            },
+            response_data,
             status=status.HTTP_200_OK,
         )
         

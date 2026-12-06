@@ -5,11 +5,12 @@ import axios, {
 
 import { useAuthStore } from "@/store/auth.store";
 
-type RetryableRequestConfig = InternalAxiosRequestConfig & {_retry?: boolean};
 type RefreshSubscriber = {
   resolve: (token: string) => void;
   reject: (error: unknown) => void;
 };
+
+const SKIP_REFRESH_URLS = ["/auth/token/refresh/", "/auth/login/"];
 
 let isRefreshing = false;
 
@@ -75,7 +76,13 @@ axiosInstance.interceptors.response.use(
       error.config as (InternalAxiosRequestConfig & { _retry?: boolean}) | undefined;
       // error.config- It contains the configuration of the request that failed.
 
-    if ( !originalRequest || error.response?.status !== 401  || originalRequest._retry){
+    // Never try to refresh for the refresh/login calls themselves: a 401 there
+    // would queue behind its own in-flight refresh and hang forever.
+    const isAuthEndpoint = SKIP_REFRESH_URLS.some(
+      (url) => originalRequest?.url?.includes(url)
+    );
+
+    if ( !originalRequest || error.response?.status !== 401  || originalRequest._retry || isAuthEndpoint){
       return Promise.reject(error);
     }
 
@@ -104,7 +111,8 @@ axiosInstance.interceptors.response.use(
       const { default: authService } = await import("@/services/auth.service")
       const response = await authService.refresh(refreshToken);
       const newAccessToken = response.access;
-      useAuthStore.getState().setAccessToken(newAccessToken);
+      // backend rotates refresh tokens and blacklists the old one
+      useAuthStore.getState().setTokens(newAccessToken, response.refresh ?? refreshToken);
       notifyTokenRefreshed(newAccessToken);
       originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
 

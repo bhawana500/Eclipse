@@ -1,7 +1,5 @@
 import { create } from "zustand";
-
 import { persist } from "zustand/middleware";
-
 import { User } from "@/types/auth";
 
 interface AuthState {
@@ -9,22 +7,20 @@ interface AuthState {
     accessToken: string | null;
     refreshToken: string | null;
     isAuthenticated: boolean;
+    // true once the startup session restore has finished (success or not)
+    isInitializing: boolean;
+    hasHydrated: boolean;
 
     setUser: (user: User | null) => void;
-
-    setTokens: (
-        accessToken: string,
-        refreshToken: string
-    ) => void;
-
+    setTokens: (accessToken: string, refreshToken: string) => void;
     setAccessToken: (accessToken: string) => void;
-
     setAuth: (
         user: User,
         accessToken: string,
         refreshToken: string
     ) => void;
-
+    setInitializing: (isInitialized: boolean) => void;
+    setHasHydrated: (hasHydrated: boolean) => void;
     clearAuth: () => void;
 }
 
@@ -36,11 +32,13 @@ export const useAuthStore = create<AuthState>()(
         accessToken: null,
         refreshToken: null,
         isAuthenticated: false,
+        isInitializing: true,
+        hasHydrated: false,
 
-        setUser: (user) => 
+        setUser: (user) =>
             set({
                 user,
-                isAuthenticated: !!user,
+                isAuthenticated: user!== null,
             }),
 
         setTokens: (accessToken, refreshToken) =>
@@ -54,7 +52,7 @@ export const useAuthStore = create<AuthState>()(
                 accessToken,
             }),
 
-        setAuth: (user, accessToken, refreshToken) => 
+        setAuth: (user, accessToken, refreshToken) =>
             set({
                 user,
                 accessToken,
@@ -62,7 +60,17 @@ export const useAuthStore = create<AuthState>()(
                 isAuthenticated: true,
             }),
 
-        clearAuth: () => 
+        setInitializing: (isInitializing) =>
+            set({
+                isInitializing,
+            }),
+        
+        setHasHydrated: (hasHydrated) =>
+            set({
+                hasHydrated,
+            }),
+
+        clearAuth: () =>
             set({
                 user: null,
                 accessToken: null,
@@ -76,6 +84,10 @@ export const useAuthStore = create<AuthState>()(
         partialize: (state) => ({
             refreshToken: state.refreshToken,
         }),
+
+        onRehydrateStorage: () => (state) => {
+            state?.setHasHydrated(true);
+        },
     }
   )
 );

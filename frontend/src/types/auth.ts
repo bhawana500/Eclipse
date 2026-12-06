@@ -4,6 +4,17 @@ export interface User {
     username: string;
     first_name: string;
     last_name: string;
+    date_joined?: string;
+}
+
+export interface MessageResponse {
+    message: string;
+}
+
+// refresh is present because the backend rotates refresh tokens
+export interface RefreshResponse {
+    access: string;
+    refresh?: string;
 }
 
 export interface AuthTokens {

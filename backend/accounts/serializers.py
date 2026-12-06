@@ -127,10 +127,22 @@ class LoginSerializer(serializers.Serializer):
         ).strip()
 
         password = attrs.get("password")
+
+        # normalize_email() only lowercases the domain, and authenticate()
+        # matches USERNAME_FIELD exactly, so resolve the stored spelling
+        # first. Registration already checks email__iexact, so login has to
+        # be case-insensitive too or the two disagree.
+        stored_email = (
+            User.objects
+            .filter(email__iexact=email)
+            .values_list("email", flat=True)
+            .first()
+        )
+
 # Checks Database
 # After auth user is now the whole user object not the user it came from frontend
         user = authenticate(
-            username=email,
+            username=stored_email or email,
             password=password,
         )
 

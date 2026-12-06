@@ -3,11 +3,12 @@ import axiosInstance from "@/lib/axios";
 import {
     LoginRequest,
     LoginResponse,
+    MessageResponse,
+    RefreshResponse,
     RegisterRequest,
     RegisterResponse,
     User,
 } from "@/types/auth";
-import axios from "axios";
 
 
 class AuthService {
@@ -22,7 +23,7 @@ class AuthService {
 
 
     async login(data: LoginRequest) {
-        const response = await axiosInstance.post<LoginRequest>(
+        const response = await axiosInstance.post<LoginResponse>(
             "/auth/login/",
             data
         );
@@ -31,7 +32,7 @@ class AuthService {
 
 
     async logout(refresh: string) {
-        const response = await axiosInstance.post(
+        const response = await axiosInstance.post<MessageResponse>(
             "/auth/logout/",
             {
                 refresh,
@@ -52,7 +53,7 @@ class AuthService {
 
 
     async refresh(refresh: string) {
-        const response = await axiosInstance.post(
+        const response = await axiosInstance.post<RefreshResponse>(
             "/auth/token/refresh/",
             {
                 refresh,
@@ -68,7 +69,7 @@ class AuthService {
         new_password: string;
         confirm_password: string;
     }) {
-        const response = await axiosInstance.post(
+        const response = await axiosInstance.post<MessageResponse>(
             "/auth/change-password/",
             data
         );
@@ -78,7 +79,7 @@ class AuthService {
 
 
     async forgotPassword(email: string) {
-        const response = await axiosInstance.post(
+        const response = await axiosInstance.post<MessageResponse>(
             "/auth/forgot-password/",
             {
                 email,
@@ -95,7 +96,7 @@ class AuthService {
         new_password: string;
         confirm_password: string;
     }) {
-        const response = await axiosInstance.post(
+        const response = await axiosInstance.post<MessageResponse>(
             "/auth/reset-password/",
             data
         );
@@ -104,4 +105,5 @@ class AuthService {
     }
 }
 
-export default new AuthService();
+const authService = new AuthService();
+export default authService;
